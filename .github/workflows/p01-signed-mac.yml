@@ -1,0 +1,39 @@
+name: Signed macOS update swap (temporary)
+on:
+  push:
+    branches: [ci/p01-signed-mac]
+permissions:
+  contents: read
+jobs:
+  swap:
+    runs-on: xcode-27
+    timeout-minutes: 32
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [unload, tamper, interrupted, slowbase, slowhead]
+    name: ${{ matrix.leg }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bash prep.sh
+        timeout-minutes: 10
+      - run: node drive.mjs ${{ matrix.leg }}
+        timeout-minutes: 20
+      - if: failure()
+        run: cat /tmp/events.jsonl; grep -h updates ~/.hermes/logs/desktop.log | tail -20
+  tests:
+    runs-on: xcode-27
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: shasum -a 256 *.ts *.cjs && npm init -y >/dev/null && npm i --ignore-scripts --no-audit --no-fund vitest@4.1.12 && npx vitest run mac-bundle-swap.test.ts
